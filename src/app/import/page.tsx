@@ -1,7 +1,5 @@
+import { ImportScreen } from "@/features/import/components/import-screen";
+
 export default function ImportPage() {
-  return (
-    <main>
-      <h1>Import</h1>
-    </main>
-  );
+  return <ImportScreen />;
 }

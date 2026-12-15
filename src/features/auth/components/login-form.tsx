@@ -27,7 +27,9 @@ export function LoginForm() {
         label="Password"
         autoComplete="current-password"
       />
-      <Button type="submit">Sign in</Button>
+      <Button type="submit" className="w-full">
+        Sign in
+      </Button>
     </form>
   );
 }
