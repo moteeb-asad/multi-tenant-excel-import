@@ -1,7 +1,5 @@
+import { LoginScreen } from "@/features/auth/components/login-screen";
+
 export default function LoginPage() {
-  return (
-    <main>
-      <h1>Login</h1>
-    </main>
-  );
+  return <LoginScreen />;
 }
