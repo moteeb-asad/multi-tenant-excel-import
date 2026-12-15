@@ -1,4 +1,4 @@
-export type SheetName = "customers" | "invoices" | "payments";
+import type { SheetName } from "@/shared/types/sheet";
 
 export type SheetSummary = {
   sheet: SheetName;
