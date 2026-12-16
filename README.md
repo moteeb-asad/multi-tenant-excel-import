@@ -2,25 +2,41 @@
 
 Two companies (ALPHA and BETA) share one workbook. The import loads the good rows, rejects the bad ones with a plain-English reason, and keeps a raw copy of what it received. Each company signs in and sees only its own rows. Money is BHD with 3 decimals; Bahrain VAT is 10%.
 
-**Status:** the four screens (main, login, import, dashboard) are built with sample data. Postgres, row-level security, the real import and sign-in are not built yet. Sections marked *(planned)* describe what will be true when they land, and are updated as each part ships.
+**Status:** the four screens (main, login, import, dashboard) are built with sample data. The database, tables and company walls are built and tested. The real import and sign-in are not built yet. Sections marked *(planned)* describe what will be true when they land, and are updated as each part ships.
 
 ## Run it
 
 ```bash
-docker compose up        # (planned) Postgres + app, schema and demo data included
+docker compose up        # Postgres 17 on localhost:5433, schema and company walls included
 ```
 
-Today, the UI only: `npm install && npm run dev`, then open http://localhost:3000.
+The schema is applied on the first start only. To start again from scratch: `docker compose down -v`. The web app (`npm install && npm run dev`, then http://localhost:3000) shows sample data until the import and sign-in are connected. *(One command for both is planned.)*
 
-## Company walls (planned)
+## Company walls
 
-The wall is in Postgres, not in the page. Each company has its own database login (`alpha_user`, `beta_user`). Row-level security is forced on every table, with `USING` and `WITH CHECK` policies, and the app never connects as the table owner. To test it by hand:
+The wall is in Postgres, not in the page. Each company has its own database login, and row-level security is forced on every table. A company login can read and write its own rows only, cannot delete, and cannot read the uploaded file. Details: `docs/decision/001-company-walls-in-postgres.md`.
+
+Prove it with the SQL tests (14 checks, stops at the first failure):
 
 ```bash
-docker compose exec db psql -U alpha_user   # then try: select * from invoices where company = 'BETA';
+docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/rls.sql
 ```
 
-It must return nothing, and any insert or update for BETA must be refused. The import runs under a separate admin login, because it writes both companies. SQL tests for this live in `db/tests/`.
+Or try it by hand, as a real login (any client works: host `localhost`, port `5433`, database `excel_import`):
+
+| Login | Password | Sees |
+|---|---|---|
+| `alpha_user` | `alpha_demo` | ALPHA rows only |
+| `beta_user` | `beta_demo` | BETA rows only |
+| `import_admin` | `import_demo` | everything, insert only (used by the import) |
+
+```bash
+psql -h localhost -p 5433 -U alpha_user excel_import
+# select * from invoices where invoice_no like 'B-%';   -> 0 rows
+# insert into invoices ... for BETA                      -> violates row-level security policy
+```
+
+These are demo passwords for local use only.
 
 ## What the import checks, and why (planned)
 
