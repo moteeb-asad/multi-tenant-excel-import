@@ -42,13 +42,6 @@ The raw file and every raw row are stored first, untouched.
 
 Rule: clean only when the meaning is certain; when a human would have to guess, reject and say why. Real workbook result: 270 rows, 246 loaded, 1 cleaned, 23 rejected. Full rules: `docs/decision/`.
 
-## What I would do next
-
-1. Email one-time-code sign-in, the five roles, and rate limiting on sign-in.
-2. Run the SQL wall tests in CI on every change.
-3. Hosted Postgres with SSL, real passwords and a connection pooler (the demo passwords are for local use only).
-4. Move large imports to a background job.
-
 ## Reading 1,000 supplier invoice PDFs a month
 
 Use **Claude Haiku 5.5** (`claude-haiku-5-5`) first, with structured output so every invoice returns the same fields. Check in code that lines add up and VAT is 10%. Send failures and unclear scans to **Claude Sonnet 5.5** (`claude-sonnet-5-5`); anything still failing goes to a person.
