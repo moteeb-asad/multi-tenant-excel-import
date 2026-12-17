@@ -67,3 +67,7 @@ trusted with the company, the role or the database login.
 - The demo passwords in the migrations are for local use only.
 - A cookie named `__Host-session` is dropped by browsers over plain `http` in a
   production build (`next start`). Use HTTPS, or Chrome on `localhost`.
+
+## Update: Docker Compose
+
+The cookie's `Secure` flag (and the `__Host-` name that needs it) now follows `SESSION_COOKIE_SECURE` when it is set, and `NODE_ENV` otherwise. Docker Compose runs the production build on plain `http://localhost`, where a Secure cookie is not guaranteed to work in every browser (Safari refuses it), so Compose sets it to `false`. A real deployment leaves it unset and keeps `Secure`.

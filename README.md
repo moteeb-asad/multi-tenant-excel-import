@@ -1,84 +1,57 @@
 # Multi-tenant Excel import
 
-Two companies (ALPHA and BETA) share one workbook. The import loads the good rows, rejects the bad ones with a plain-English reason, and keeps a raw copy of what it received. Each company signs in and sees only its own rows. Money is BHD with 3 decimals; Bahrain VAT is 10%.
+Two companies (ALPHA, BETA) share one workbook. The import loads good rows, rejects bad ones with a plain-English reason, and keeps a raw copy of the file. Each company signs in and sees only its own rows. Money is BHD, 3 decimals, stored as whole fils. VAT is 10%.
 
-**Status:** main, login, import and sign-in work. The dashboard still shows sample rows until it is connected to the database.
-
-## Run it
+## Run it (Docker only, one command)
 
 ```bash
-docker compose up        # Postgres 17 on localhost:5433, schema and company walls included
+docker compose up --build    # database on localhost:5433, app on http://localhost:3000
 ```
 
-The schema is applied on the first start only. To start again from scratch: `docker compose down -v`. The web app (`npm install && npm run dev`, then http://localhost:3000) shows sample rows for now. Sign in at /login with `user@alpha.example` / `alpha` (ALPHA) or `user@beta.example` / `beta` (BETA). Sessions last 8 hours and live in Postgres (`docs/decision/003-database-sessions-for-login.md`). Test them with `docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/auth.sql`. *(One command for both is planned.)*
+1. Open `/import` (no login needed), choose the .xlsx (5 MB max), press Import.
+2. Sign in at `/login`: `user@alpha.example` / `alpha` or `user@beta.example` / `beta`. Each sees its own clean rows and rejected rows with reasons.
+3. Import the same file again? It is refused. To reload, clear first: `docker compose exec -T db psql -U postgres -d excel_import < db/maintenance/clear-import-data.sql`.
 
-**Import:** open `/import`, choose the .xlsx (5 MB max) and press Import. The same file can be imported once. To import it again, clear the loaded data first: `docker compose exec -T db psql -U postgres -d excel_import < db/maintenance/clear-import-data.sql`. Run the rule tests with `npm test`.
+Start from scratch: `docker compose down -v`. Port taken? `APP_PORT=3100 POSTGRES_PORT=5434 docker compose up --build`. To work on the code: `docker compose up db`, then `npm install && npm run dev`. Unit tests: `npm test`.
 
-## Company walls
+## Company walls (enforced in Postgres)
 
-The wall is in Postgres, not in the page. Each company has its own database login, and row-level security is forced on every table. A company login can read and write its own rows only, cannot delete, and cannot read the uploaded file. Details: `docs/decision/001-company-walls-in-postgres.md`.
-
-Prove it with the SQL tests (14 checks, stops at the first failure):
+Each company has its own database login and row-level security is forced on every table, so the walls hold for any hand-written query. Try it:
 
 ```bash
-docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/rls.sql
+psql -h localhost -p 5433 -U alpha_user excel_import     # password: alpha_demo
+# select * from invoices where invoice_no like 'B-%';    -> 0 rows
+# insert into invoices ... as BETA                        -> violates row-level security policy
 ```
 
-Or try it by hand, as a real login (any client works: host `localhost`, port `5433`, database `excel_import`):
-
-| Login | Password | Sees |
-|---|---|---|
-| `alpha_user` | `alpha_demo` | ALPHA rows only |
-| `beta_user` | `beta_demo` | BETA rows only |
-| `import_admin` | `import_demo` | everything, insert only (used by the import) |
-
-```bash
-psql -h localhost -p 5433 -U alpha_user excel_import
-# select * from invoices where invoice_no like 'B-%';   -> 0 rows
-# insert into invoices ... for BETA                      -> violates row-level security policy
-```
-
-These are demo passwords for local use only.
+`beta_user` / `beta_demo` is the mirror. `import_admin` / `import_demo` can insert for both companies (the import uses it) but cannot delete. Company logins cannot read the uploaded file, delete, or see the users and sessions tables. Automated proof: `docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/rls.sql` (also `auth.sql`). These are demo passwords for local use.
 
 ## What the import checks, and why
 
-The raw file is stored exactly as received before anything else happens.
+The raw file and every raw row are stored first, untouched.
 
-| Check | Outcome | Why |
+| Check | Result | Why |
 |---|---|---|
-| Extra spaces, capitals in codes/ids/method, phone spacing, amounts typed as text like "1,200.500" | Cleaned and accepted, with a note | Meaning cannot change. The note says what was done. |
-| Unknown company, blank name, phone not +973 and 8 digits | Rejected | Guessing would put wrong data in. |
-| Same id twice, or same name and phone under a new id | Rejected | Loading it twice would double the money. |
-| Date not real (`31/02/2026`) or in the future | Rejected | Day and month order cannot be guessed. |
-| Due date before invoice date; payment before its invoice | Rejected | Cannot happen in that order. |
-| VAT not 10% (half a fil of rounding allowed), total not amount plus VAT, currency not BHD, zero or negative or more than 3 decimals | Rejected | Money rows are never fixed silently. |
-| Invoice or payment links to a missing, rejected or other company's customer or invoice | Rejected | Each company only links to its own rows. The reason does not reveal the other company. |
-| Payment method not allowed, or payment would exceed the invoice total | Rejected | Not a valid payment. |
-| Same file again | Refused, nothing changes | Matched by SHA-256 of the file. |
-| Not .xlsx, over 5 MB, empty, damaged, missing sheet or column | Refused with a message | Nothing is stored. |
+| Spaces, capitals in ids/method, phone spacing, amounts typed as text (`1,200.500`) | Cleaned, accepted, with a note | Meaning cannot change. |
+| Unknown company (GAMMA), blank name, bad phone, impossible or future date, text date | Rejected | A guess would load wrong data. |
+| Duplicate id, or same name and phone under a new id | Rejected | Loading twice doubles the money. |
+| VAT not 10% (half a fil allowed), total wrong, not BHD, zero, negative, over 3 decimals | Rejected | Money is never fixed silently. |
+| Due before invoice date, payment before invoice, payment above invoice total | Rejected | Cannot happen in that order. |
+| Customer or invoice missing, or from the other company | Rejected, reason never names the other company | Each company links only to its own rows. |
+| Same file twice, not .xlsx, over 5 MB, damaged, missing sheet or column | Refused, nothing stored | Protects the data and the server. |
 
-Full list and the reasons for each rule: `docs/decision/004-import-pipeline.md`.
+Rule: clean only when the meaning is certain; when a human would have to guess, reject and say why. Real workbook result: 270 rows, 246 loaded, 1 cleaned, 23 rejected. Full rules: `docs/decision/`.
 
-Rule of thumb: clean only when the meaning is certain. When a human would have to guess, reject and say why.
+## Reading 1,000 supplier invoice PDFs a month
 
-## What I would do next
+Use **Claude Haiku 5.5** (`claude-haiku-5-5`) first, with structured output so every invoice returns the same fields. Check in code that lines add up and VAT is 10%. Send failures and unclear scans to **Claude Sonnet 5.5** (`claude-sonnet-5-5`); anything still failing goes to a person.
 
-1. Finish the database, RLS and the real import, then replace the sample data in the UI.
-2. Rate-limit sign-in attempts and add email one-time codes.
-3. Run the RLS tests in CI, and add import tests for every rule above.
-4. Move the import to a background job for large files.
+Cost per 1,000 invoices, assuming 3,000 input and 500 output tokens each (list prices, Nov 2026):
 
-## Reading 1,000 supplier invoices (PDFs) a month
-
-Use **Claude Haiku 5.5** (`claude-haiku-5-5`) as the first pass, with structured output so every invoice returns the same fields. Check the result in code: line items add up and VAT is 10%. Send only the invoices that fail the check, or that are scanned and unclear, to **Claude Sonnet 5.5** (`claude-sonnet-5-5`). Anything still failing goes to a person.
-
-Cost, assuming about 3,000 input tokens and 500 output tokens per invoice (list prices, Nov 2026):
-
-| Plan | Per 1,000 invoices |
+| Plan | Cost |
 |---|---|
 | Haiku 5.5 only ($0.10 in / $0.50 out per 1M tokens) | about $0.55 |
-| Haiku 5.5, then Sonnet 5.5 for the 10% that fail ($2 in / $10 out) | about $1.65 |
+| Haiku 5.5, then Sonnet 5.5 ($2 / $10) for the 10% that fail | about $1.65 |
 | Sonnet 5.5 for all | about $11 |
-| Opus 5.5 for all ($4 in / $20 out) | about $22 |
 
-So roughly **$2 a month**, and under $25 even with the most expensive model. Scanned PDFs use more tokens than text PDFs, so measure a real sample with the token-counting endpoint before committing. The Batch API halves these prices when results are not needed straight away.
+So roughly **$2 a month**. Scanned PDFs use more tokens: measure a real sample first. The Batch API halves these prices.
