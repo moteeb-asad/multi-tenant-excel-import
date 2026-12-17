@@ -5,6 +5,10 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- The checks count rows, so start from empty tables. The rollback at the end
+-- puts any data that was there back.
+truncate payments, invoices, customers, rejected_rows, raw_rows, import_runs;
+
 -- Fixtures, created as the owner (a superuser is not held to row-level security).
 insert into import_runs (id, file_name, file_size_bytes, file_sha256, file_bytes)
 values ('00000000-0000-0000-0000-000000000001', 'test.xlsx', 1, 'x', '\x00');
