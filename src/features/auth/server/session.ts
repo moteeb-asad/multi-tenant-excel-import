@@ -11,8 +11,13 @@ export const SESSION_HOURS = 8;
 
 // "__Host-" pins the cookie to this host and the root path, but browsers only
 // accept it over HTTPS. Plain-http local development uses a normal name.
-const IS_PRODUCTION = process.env.NODE_ENV === "production";
-const COOKIE_NAME = IS_PRODUCTION ? "__Host-session" : "session";
+// Docker Compose runs the production build on plain http://localhost, so it
+// sets SESSION_COOKIE_SECURE=false. Any real deployment keeps the default.
+const USE_SECURE_COOKIE =
+  process.env.SESSION_COOKIE_SECURE !== undefined
+    ? process.env.SESSION_COOKIE_SECURE === "true"
+    : process.env.NODE_ENV === "production";
+const COOKIE_NAME = USE_SECURE_COOKIE ? "__Host-session" : "session";
 
 export type CurrentUser = {
   userId: string;
@@ -46,7 +51,7 @@ export async function createSession(
 
   (await cookies()).set(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: IS_PRODUCTION,
+    secure: USE_SECURE_COOKIE,
     sameSite: "lax",
     path: "/",
     expires: expiresAt,
