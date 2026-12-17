@@ -58,9 +58,12 @@ trusted with the company, the role or the database login.
 - Every request that needs the user costs one indexed query. `cache()` keeps it to
   one per request.
 - Logout and expiry take effect immediately, because the row is deleted or too old.
-- No brute-force limit yet. Login attempts are not rate-limited, so a determined
-  guesser is only slowed by the hash cost. Add a limit before real use.
-- `/api/import` is not behind a login yet. That comes with the import work.
+- No brute-force limit. Login attempts are not rate-limited, so a guesser is only
+  slowed by the hash cost. Accepted on purpose: this is a test task with one
+  reviewer and demo data. Add a limit before real use.
+- The import page and `/api/import` need no login, on purpose, so the reviewer can
+  upload the workbook without signing in. The import runs as the `import_admin`
+  database login, which can only insert. Put it behind a login before real use.
 - The demo passwords in the migrations are for local use only.
 - A cookie named `__Host-session` is dropped by browsers over plain `http` in a
   production build (`next start`). Use HTTPS, or Chrome on `localhost`.
