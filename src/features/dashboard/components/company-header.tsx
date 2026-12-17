@@ -1,9 +1,14 @@
-import { ROUTES } from "@/shared/lib/routes";
 import { AppBar } from "@/shared/ui/app-bar";
-import { ButtonLink } from "@/shared/ui/button-link";
 import type { CompanyInfo } from "../types";
 
-export function CompanyHeader({ company }: { company: CompanyInfo }) {
+// `actions` is a slot, so this feature does not import from the auth feature.
+export function CompanyHeader({
+  company,
+  actions,
+}: {
+  company: CompanyInfo;
+  actions: React.ReactNode;
+}) {
   return (
     <AppBar
       left={
@@ -14,12 +19,7 @@ export function CompanyHeader({ company }: { company: CompanyInfo }) {
           </span>
         </>
       }
-      right={
-        // Logout is not wired yet; it only returns to the home page.
-        <ButtonLink href={ROUTES.home} variant="secondary" size="sm">
-          Logout
-        </ButtonLink>
-      }
+      right={actions}
     />
   );
 }
