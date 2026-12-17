@@ -1,6 +1,7 @@
 import { COMPANIES } from "../constants";
 
-export function CompanyPicker() {
+// `selected` restores the choice after a failed sign-in; the first company is the default.
+export function CompanyPicker({ selected }: { selected?: string }) {
   return (
     <fieldset className="grid grid-cols-2 gap-2">
       <legend className="mb-1.5 text-[13px] font-medium">Company</legend>
@@ -11,7 +12,7 @@ export function CompanyPicker() {
             id={`company-${company}`}
             name="company"
             value={company}
-            defaultChecked={index === 0}
+            defaultChecked={selected ? selected === company : index === 0}
             className="peer sr-only"
           />
           <label
