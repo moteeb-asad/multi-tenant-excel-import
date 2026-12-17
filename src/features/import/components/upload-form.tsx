@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { ROUTES } from "@/shared/lib/routes";
 import { ButtonLink } from "@/shared/ui/button-link";
-import { runImport } from "../lib/run-import";
+import { MAX_UPLOAD_BYTES } from "../constants";
+import { formatFileSize } from "../lib/format-file-size";
+import { ImportRequestError, runImport } from "../lib/run-import";
 import type { ImportSummary } from "../types";
 import { FileDropZone } from "./file-drop-zone";
 import { ResultSummary } from "./result-summary";
@@ -13,13 +15,22 @@ export function UploadForm() {
   const [file, setFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [clearCommand, setClearCommand] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
 
   function handleFileChosen(chosen: File) {
     setSummary(null);
+    setClearCommand(null);
     if (!chosen.name.toLowerCase().endsWith(".xlsx")) {
       setFile(null);
       setMessage("Only .xlsx files are accepted.");
+      return;
+    }
+    if (chosen.size > MAX_UPLOAD_BYTES) {
+      setFile(null);
+      setMessage(
+        `This file is ${formatFileSize(chosen.size)}. The limit is ${formatFileSize(MAX_UPLOAD_BYTES)}.`,
+      );
       return;
     }
     setFile(chosen);
@@ -34,11 +45,17 @@ export function UploadForm() {
     }
     setImporting(true);
     setMessage(null);
+    setClearCommand(null);
     setSummary(null);
     try {
       setSummary(await runImport(file));
-    } catch {
-      setMessage("The import failed. Please try again.");
+    } catch (error) {
+      if (error instanceof ImportRequestError) {
+        setMessage(error.message);
+        setClearCommand(error.clearCommand ?? null);
+      } else {
+        setMessage("The import failed. Please try again.");
+      }
     } finally {
       setImporting(false);
     }
@@ -52,6 +69,7 @@ export function UploadForm() {
           file={file}
           importing={importing}
           message={message}
+          clearCommand={clearCommand}
           onImport={handleImport}
         />
       </section>

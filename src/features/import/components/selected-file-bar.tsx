@@ -5,6 +5,8 @@ type SelectedFileBarProps = {
   file: File | null;
   importing: boolean;
   message: string | null;
+  // Shown under the message, for example the command that clears old data.
+  clearCommand: string | null;
   onImport: () => void;
 };
 
@@ -12,6 +14,7 @@ export function SelectedFileBar({
   file,
   importing,
   message,
+  clearCommand,
   onImport,
 }: SelectedFileBarProps) {
   return (
@@ -42,9 +45,17 @@ export function SelectedFileBar({
         </Button>
       </div>
       {message && (
-        <p role="alert" className="mt-2 text-[13px] text-bad">
-          {message}
-        </p>
+        <div role="alert" className="mt-2 text-[13px]">
+          <p className="text-bad">{message}</p>
+          {clearCommand && (
+            <>
+              <p className="mt-2 text-muted">Run this in the project folder:</p>
+              <code className="mt-1 block overflow-x-auto rounded-md border border-line bg-subtle px-3 py-2 font-mono text-[12px] text-ink">
+                {clearCommand}
+              </code>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

@@ -2,7 +2,7 @@
 
 Two companies (ALPHA and BETA) share one workbook. The import loads the good rows, rejects the bad ones with a plain-English reason, and keeps a raw copy of what it received. Each company signs in and sees only its own rows. Money is BHD with 3 decimals; Bahrain VAT is 10%.
 
-**Status:** the four screens (main, login, import, dashboard) are built with sample data. The database, tables, company walls and sign-in are built and tested. The real import is not built yet. Sections marked *(planned)* describe what will be true when they land, and are updated as each part ships.
+**Status:** main, login, import and sign-in work. The dashboard still shows sample rows until it is connected to the database.
 
 ## Run it
 
@@ -10,7 +10,9 @@ Two companies (ALPHA and BETA) share one workbook. The import loads the good row
 docker compose up        # Postgres 17 on localhost:5433, schema and company walls included
 ```
 
-The schema is applied on the first start only. To start again from scratch: `docker compose down -v`. The web app (`npm install && npm run dev`, then http://localhost:3000) shows sample rows until the import is connected. Sign in at /login with `user@alpha.example` / `alpha` (ALPHA) or `user@beta.example` / `beta` (BETA). Sessions last 8 hours and live in Postgres (`docs/decision/003-database-sessions-for-login.md`). Test them with `docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/auth.sql`. *(One command for both is planned.)*
+The schema is applied on the first start only. To start again from scratch: `docker compose down -v`. The web app (`npm install && npm run dev`, then http://localhost:3000) shows sample rows for now. Sign in at /login with `user@alpha.example` / `alpha` (ALPHA) or `user@beta.example` / `beta` (BETA). Sessions last 8 hours and live in Postgres (`docs/decision/003-database-sessions-for-login.md`). Test them with `docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/auth.sql`. *(One command for both is planned.)*
+
+**Import:** open `/import`, choose the .xlsx (5 MB max) and press Import. The same file can be imported once. To import it again, clear the loaded data first: `docker compose exec -T db psql -U postgres -d excel_import < db/maintenance/clear-import-data.sql`. Run the rule tests with `npm test`.
 
 ## Company walls
 
@@ -38,20 +40,24 @@ psql -h localhost -p 5433 -U alpha_user excel_import
 
 These are demo passwords for local use only.
 
-## What the import checks, and why (planned)
+## What the import checks, and why
 
 The raw file is stored exactly as received before anything else happens.
 
 | Check | Outcome | Why |
 |---|---|---|
-| Spaces, capitals, numbers stored as text with commas | Cleaned and accepted | No information changes. The "Why" column says what was done. |
-| Phone is not +973 with 8 digits | Rejected | Guessing a number would put wrong data in. |
-| Duplicate customer or payment (same name and phone, or same id) | Rejected | Loading it twice would double the money. |
-| Invoice dated in the future | Rejected | Cannot be a real invoice yet. |
-| VAT is not exactly 10% of the amount, or the total does not add up | Rejected | Money rows are never "fixed" silently. |
-| Payment is zero or negative, or the method is not accepted | Rejected | Not a valid payment. |
-| Payment dated before its invoice | Rejected | Cannot be paid before it exists. |
-| Payment points at a missing invoice, or at another company's invoice | Rejected | Each company's rows only link to its own. The reason never reveals the other company's data. |
+| Extra spaces, capitals in codes/ids/method, phone spacing, amounts typed as text like "1,200.500" | Cleaned and accepted, with a note | Meaning cannot change. The note says what was done. |
+| Unknown company, blank name, phone not +973 and 8 digits | Rejected | Guessing would put wrong data in. |
+| Same id twice, or same name and phone under a new id | Rejected | Loading it twice would double the money. |
+| Date not real (`31/02/2026`) or in the future | Rejected | Day and month order cannot be guessed. |
+| Due date before invoice date; payment before its invoice | Rejected | Cannot happen in that order. |
+| VAT not 10% (half a fil of rounding allowed), total not amount plus VAT, currency not BHD, zero or negative or more than 3 decimals | Rejected | Money rows are never fixed silently. |
+| Invoice or payment links to a missing, rejected or other company's customer or invoice | Rejected | Each company only links to its own rows. The reason does not reveal the other company. |
+| Payment method not allowed, or payment would exceed the invoice total | Rejected | Not a valid payment. |
+| Same file again | Refused, nothing changes | Matched by SHA-256 of the file. |
+| Not .xlsx, over 5 MB, empty, damaged, missing sheet or column | Refused with a message | Nothing is stored. |
+
+Full list and the reasons for each rule: `docs/decision/004-import-pipeline.md`.
 
 Rule of thumb: clean only when the meaning is certain. When a human would have to guess, reject and say why.
 
