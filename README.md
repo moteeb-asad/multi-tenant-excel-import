@@ -2,7 +2,7 @@
 
 Two companies (ALPHA and BETA) share one workbook. The import loads the good rows, rejects the bad ones with a plain-English reason, and keeps a raw copy of what it received. Each company signs in and sees only its own rows. Money is BHD with 3 decimals; Bahrain VAT is 10%.
 
-**Status:** the four screens (main, login, import, dashboard) are built with sample data. The database, tables and company walls are built and tested. The real import and sign-in are not built yet. Sections marked *(planned)* describe what will be true when they land, and are updated as each part ships.
+**Status:** the four screens (main, login, import, dashboard) are built with sample data. The database, tables, company walls and sign-in are built and tested. The real import is not built yet. Sections marked *(planned)* describe what will be true when they land, and are updated as each part ships.
 
 ## Run it
 
@@ -10,7 +10,7 @@ Two companies (ALPHA and BETA) share one workbook. The import loads the good row
 docker compose up        # Postgres 17 on localhost:5433, schema and company walls included
 ```
 
-The schema is applied on the first start only. To start again from scratch: `docker compose down -v`. The web app (`npm install && npm run dev`, then http://localhost:3000) shows sample data until the import and sign-in are connected. *(One command for both is planned.)*
+The schema is applied on the first start only. To start again from scratch: `docker compose down -v`. The web app (`npm install && npm run dev`, then http://localhost:3000) shows sample rows until the import is connected. Sign in at /login with `user@alpha.example` / `alpha` (ALPHA) or `user@beta.example` / `beta` (BETA). Sessions last 8 hours and live in Postgres (`docs/decision/003-database-sessions-for-login.md`). Test them with `docker compose exec -T db psql -U postgres -d excel_import -v ON_ERROR_STOP=1 < db/tests/auth.sql`. *(One command for both is planned.)*
 
 ## Company walls
 
@@ -58,7 +58,7 @@ Rule of thumb: clean only when the meaning is certain. When a human would have t
 ## What I would do next
 
 1. Finish the database, RLS and the real import, then replace the sample data in the UI.
-2. Real sign-in tied to the company database login.
+2. Rate-limit sign-in attempts and add email one-time codes.
 3. Run the RLS tests in CI, and add import tests for every rule above.
 4. Move the import to a background job for large files.
 
